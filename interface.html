@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        --bg: #0f1419;
+        --card: #1a2332;
+        --text: #e7ecf3;
+        --muted: #8b9bb4;
+        --accent: #3b82f6;
+        --danger: #ef4444;
+        --ok: #22c55e;
+        --radius: 10px;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: linear-gradient(160deg, #0f1419 0%, #1a2332 100%);
+        color: var(--text);
+        padding: 1.5rem;
+      }
+      .wrap {
+        max-width: 520px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 1.35rem;
+        font-weight: 600;
+        margin: 0 0 0.25rem;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 0.9rem;
+        margin-bottom: 1.5rem;
+      }
+      label {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--muted);
+        margin-bottom: 0.35rem;
+      }
+      input,
+      textarea,
+      select {
+        width: 100%;
+        padding: 0.65rem 0.75rem;
+        border-radius: var(--radius);
+        border: 1px solid #2d3a4f;
+        background: #121a26;
+        color: var(--text);
+        font-size: 1rem;
+      }
+      textarea {
+        min-height: 120px;
+        resize: vertical;
+      }
+      input:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+      .field {
+        margin-bottom: 1rem;
+      }
+      .row {
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+      .row .field {
+        flex: 1;
+        min-width: 140px;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        padding: 0.65rem 1rem;
+        border-radius: var(--radius);
+        border: none;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.15s, transform 0.05s;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: #fff;
+      }
+      .btn-danger {
+        background: transparent;
+        color: var(--danger);
+        border: 1px solid var(--danger);
+      }
+      .actions {
+        margin-top: 1.25rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+      #msg {
+        margin-top: 1rem;
+        padding: 0.75rem 1rem;
+        border-radius: var(--radius);
+        font-size: 0.9rem;
+        display: none;
+      }
+      #msg.show {
+        display: block;
+      }
+      #msg.ok {
+        background: rgba(34, 197, 94, 0.12);
+        border: 1px solid rgba(34, 197, 94, 0.35);
+        color: #86efac;
+      }
+      #msg.err {
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #fca5a5;
+      }
+      details.admin {
+        margin-top: 2rem;
+        padding: 1rem 1.1rem;
+        border-radius: var(--radius);
+        border: 1px solid #2d3a4f;
+        background: rgba(0, 0, 0, 0.2);
+      }
+      details.admin summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--muted);
+        list-style: none;
+      }
+      details.admin summary::-webkit-details-marker {
+        display: none;
+      }
+      .admin-grid {
+        display: grid;
+        gap: 1rem;
+        margin-top: 1rem;
+      }
+      .admin-card {
+        padding: 0.85rem 1rem;
+        border-radius: var(--radius);
+        background: #121a26;
+        border: 1px solid #2d3a4f;
+      }
+      .admin-card h2 {
+        margin: 0 0 0.65rem;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .hint {
+        font-size: 0.8rem;
+        color: var(--muted);
+        margin-top: 0.35rem;
+      }
+      .status-pill {
+        display: inline-block;
+        font-size: 0.75rem;
+        padding: 0.2rem 0.5rem;
+        border-radius: 999px;
+        background: #2d3a4f;
+        margin-right: 0.35rem;
+        margin-bottom: 0.35rem;
+      }
+      .status-pill.ok {
+        background: rgba(34, 197, 94, 0.2);
+        color: #86efac;
+      }
+      .status-pill.no {
+        background: rgba(239, 68, 68, 0.15);
+        color: #fca5a5;
+      }
+      .btn-admin {
+        background: #334155;
+        color: #f1f5f9;
+      }
+      .btn-admin:hover {
+        background: #475569;
+      }
+      pre.detalhes {
+        font-size: 0.75rem;
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin: 0.5rem 0 0;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Atualize o seu app</h1>
+      <p class="sub">
+        Informe o <strong>código</strong> e o <strong>e-mail</strong> que você recebeu. Depois, carregue as áreas em que pode pedir
+        mudanças (tela, texto, botão, imagem). Você <strong>não precisa saber</strong> onde os arquivos ficam — só descreva o que quer.
+      </p>
+
+      <div class="row">
+        <div class="field">
+          <label for="token">Código do projeto (6 dígitos)</label>
+          <input id="token" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" />
+        </div>
+        <div class="field">
+          <label for="emailCliente">E-mail (confirmação)</label>
+          <input id="emailCliente" type="email" placeholder="o mesmo informado na compra" autocomplete="email" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="selectArea">Onde aplicar a mudança</label>
+        <select id="selectArea" disabled>
+          <option value="">Carregue as áreas primeiro…</option>
+        </select>
+        <p class="hint" id="hintMinutos" style="display: none"></p>
+      </div>
+
+      <div class="actions" style="margin-top: 0">
+        <button type="button" class="btn-admin" id="btnCarregarAreas">Carregar minhas áreas</button>
+      </div>
+
+      <div class="field" id="wrapCriarNovo" style="display: none">
+        <label class="hint" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer">
+          <input type="checkbox" id="criarNovo" />
+          Criar conteúdo novo nesta área (só se o fornecedor tiver permitido)
+        </label>
+      </div>
+
+      <div class="field">
+        <label for="desc">Descreva a alteração</label>
+        <textarea id="desc" placeholder="Ex.: mudar o título para Bem-vindo; adicionar um botão Salvar; trocar a imagem do topo."></textarea>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn-primary" id="btnAplicar">Enviar alteração</button>
+        <button type="button" class="btn-danger" id="btnReverter">Desfazer última alteração nesta área</button>
+      </div>
+
+      <div id="msg" role="status"></div>
+
+      <details class="admin" id="adminPanel">
+        <summary>Painel admin — estrutura da planilha e automação</summary>
+        <p class="sub" style="margin-top: 0.75rem">
+          Defina <code style="color: var(--accent)">ADMIN_SECRET</code> nas propriedades do script. Esta seção cria/repara abas
+          <strong>Controle</strong>, <strong>Alvos</strong>, <strong>Logs</strong> e <strong>Config</strong>. Em Alvos você liga o nome amigável ao caminho real (só você vê o caminho).
+        </p>
+
+        <div id="adminStatus" class="hint">Carregando estado…</div>
+
+        <div class="field" style="margin-top: 1rem">
+          <label for="adminSenha">Senha admin</label>
+          <input id="adminSenha" type="password" autocomplete="current-password" placeholder="ADMIN_SECRET" />
+        </div>
+
+        <div class="admin-grid">
+          <div class="admin-card">
+            <h2>1. Abas e colunas</h2>
+            <label class="hint" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer">
+              <input type="checkbox" id="adminLinhaExemplo" />
+              Incluir linha de exemplo em Controle (apagar depois)
+            </label>
+            <div class="actions" style="margin-top: 0.75rem">
+              <button type="button" class="btn-admin" id="btnInitEstrutura">Criar / reparar abas e colunas</button>
+            </div>
+            <pre class="detalhes" id="adminInitOut"></pre>
+          </div>
+
+          <div class="admin-card">
+            <h2>2. Área editável (cliente não vê o caminho)</h2>
+            <p class="hint">Uma linha por “tela” ou arquivo: o cliente só vê o nome. O caminho Git fica só na planilha.</p>
+            <div class="field">
+              <label for="adminTokenAlvo">Código (token) do projeto</label>
+              <input id="adminTokenAlvo" type="text" inputmode="numeric" maxlength="6" placeholder="6 dígitos" />
+            </div>
+            <div class="field">
+              <label for="adminNomeArea">Nome que o <strong>cliente</strong> vê</label>
+              <input id="adminNomeArea" type="text" placeholder="Ex.: Página inicial, Formulário de contato" />
+            </div>
+            <div class="field">
+              <label for="adminCaminhoGit">Caminho técnico do arquivo (só você vê — não repasse ao cliente)</label>
+              <input id="adminCaminhoGit" type="text" placeholder="ex: src/index.html" autocomplete="off" />
+            </div>
+            <label class="hint" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer">
+              <input type="checkbox" id="adminPermiteCriarArea" />
+              Permitir criar arquivo novo nesta área (se ainda não existir)
+            </label>
+            <div class="actions" style="margin-top: 0.75rem">
+              <button type="button" class="btn-admin" id="btnAddArea">Salvar área</button>
+            </div>
+            <pre class="detalhes" id="adminAreaOut"></pre>
+          </div>
+
+          <div class="admin-card">
+            <h2>3. Novo projeto (token + e-mail)</h2>
+            <div class="field">
+              <label for="adminRepo">Repositório (usuario/repo)</label>
+              <input id="adminRepo" type="text" placeholder="org/meu-app" />
+            </div>
+            <div class="field">
+              <label for="adminEmail">E-mail do cliente (obrigatório — usado para login no painel)</label>
+              <input id="adminEmail" type="email" placeholder="cliente@dominio.com" autocomplete="off" />
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="adminIdCliente">ID cliente / pedido (opcional)</label>
+                <input id="adminIdCliente" type="text" />
+              </div>
+              <div class="field">
+                <label for="adminNotas">Notas (opcional)</label>
+                <input id="adminNotas" type="text" />
+              </div>
+            </div>
+            <label class="hint" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-bottom: 0.75rem">
+              <input type="checkbox" id="adminPermiteScript" />
+              Permitir ao cliente pedir alterações em arquivos <strong>.gs</strong> (Apps Script) via IA — só se confiar; mudanças exigem
+              <code>clasp push</code> ou cópia manual para o Google.
+            </label>
+            <div class="actions">
+              <button type="button" class="btn-admin" id="btnAddProjeto">Registrar projeto e gerar token</button>
+              <button type="button" class="btn-admin" id="btnSoloToken">Só gerar token (copiar)</button>
+            </div>
+            <pre class="detalhes" id="adminTokenOut"></pre>
+          </div>
+
+          <div class="admin-card">
+            <h2>4. Automação (trigger diário)</h2>
+            <div class="field">
+              <label for="adminHoraUtc">Hora UTC (0–23) para executar verificação</label>
+              <input id="adminHoraUtc" type="number" min="0" max="23" value="3" style="max-width: 6rem" />
+            </div>
+            <p class="hint">A rotina garante que as abas existam e grava heartbeat na aba Config.</p>
+            <div class="actions">
+              <button type="button" class="btn-admin" id="btnInstalarTrig">Instalar rotina diária</button>
+              <button type="button" class="btn-danger" id="btnRemoverTrig">Remover gatilhos</button>
+            </div>
+            <pre class="detalhes" id="adminTrigOut"></pre>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <script>
+      function setMsg(text, ok) {
+        var el = document.getElementById('msg');
+        el.textContent = text;
+        el.className = 'show ' + (ok ? 'ok' : 'err');
+      }
+
+      function clearMsg() {
+        var el = document.getElementById('msg');
+        el.className = '';
+        el.textContent = '';
+      }
+
+      var AREAS_CACHE = [];
+
+      function setBusy(b) {
+        document.getElementById('btnAplicar').disabled = b;
+        document.getElementById('btnReverter').disabled = b;
+        document.getElementById('btnCarregarAreas').disabled = b;
+      }
+
+      function atualizarCriarNovoVisibility() {
+        var sel = document.getElementById('selectArea');
+        var wrap = document.getElementById('wrapCriarNovo');
+        var id = sel.value;
+        if (!id || !AREAS_CACHE.length) {
+          wrap.style.display = 'none';
+          return;
+        }
+        var a = AREAS_CACHE.filter(function (x) {
+          return x.id === id;
+        })[0];
+        if (a && a.podeCriar) {
+          wrap.style.display = 'block';
+        } else {
+          wrap.style.display = 'none';
+          document.getElementById('criarNovo').checked = false;
+        }
+      }
+
+      function adminSenha() {
+        return document.getElementById('adminSenha').value;
+      }
+
+      function refreshAdminStatus() {
+        google.script.run
+          .withSuccessHandler(function (st) {
+            var el = document.getElementById('adminStatus');
+            if (!st || !st.ok) {
+              el.textContent = (st && st.error) || 'Não foi possível ler a planilha.';
+              return;
+            }
+            var pills = [];
+            pills.push(
+              '<span class="status-pill ' + (st.controle ? 'ok' : 'no') + '">Controle</span>',
+              '<span class="status-pill ' + (st.alvos ? 'ok' : 'no') + '">Alvos</span>',
+              '<span class="status-pill ' + (st.logs ? 'ok' : 'no') + '">Logs</span>',
+              '<span class="status-pill ' + (st.config ? 'ok' : 'no') + '">Config</span>',
+              '<span class="status-pill ' + (st.adminSecretDefinido ? 'ok' : 'no') + '">ADMIN_SECRET</span>',
+              '<span class="status-pill">' + (st.triggersInstalados || 0) + ' trigger(s)</span>'
+            );
+            el.innerHTML = pills.join(' ');
+          })
+          .withFailureHandler(function () {
+            document.getElementById('adminStatus').textContent = 'Abra este app a partir da planilha vinculada ao script.';
+          })
+          .adminObterEstadoPlanilha();
+      }
+
+      function setAdminBusy(b) {
+        var ids = ['btnInitEstrutura', 'btnAddArea', 'btnAddProjeto', 'btnSoloToken', 'btnInstalarTrig', 'btnRemoverTrig'];
+        ids.forEach(function (id) {
+          var n = document.getElementById(id);
+          if (n) n.disabled = b;
+        });
+      }
+
+      refreshAdminStatus();
+
+      document.getElementById('selectArea').addEventListener('change', atualizarCriarNovoVisibility);
+
+      document.getElementById('btnCarregarAreas').addEventListener('click', function () {
+        clearMsg();
+        var token = document.getElementById('token').value.trim();
+        var email = document.getElementById('emailCliente').value.trim();
+        if (!/^\d{6}$/.test(token)) {
+          setMsg('Informe o código de 6 dígitos.', false);
+          return;
+        }
+        if (!email || email.indexOf('@') < 0) {
+          setMsg('Informe o e-mail cadastrado.', false);
+          return;
+        }
+        setBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setBusy(false);
+            var sel = document.getElementById('selectArea');
+            sel.innerHTML = '';
+            AREAS_CACHE = [];
+            document.getElementById('hintMinutos').style.display = 'none';
+            if (!res || !res.ok) {
+              setMsg((res && res.error) || 'Não foi possível carregar.', false);
+              sel.innerHTML = '<option value="">—</option>';
+              sel.disabled = true;
+              return;
+            }
+            AREAS_CACHE = res.areas || [];
+            var m = res.minutosPropagacao != null ? res.minutosPropagacao : 5;
+            document.getElementById('hintMinutos').textContent =
+              'Após cada envio, aguarde cerca de ' + m + ' minuto(s) antes de ver a mudança no app.';
+            document.getElementById('hintMinutos').style.display = 'block';
+            if (!AREAS_CACHE.length) {
+              sel.innerHTML = '<option value="">Nenhuma área</option>';
+              sel.disabled = true;
+              return;
+            }
+            sel.disabled = false;
+            sel.appendChild(new Option('Selecione…', ''));
+            AREAS_CACHE.forEach(function (a) {
+              sel.appendChild(new Option(a.nome, a.id));
+            });
+            atualizarCriarNovoVisibility();
+            setMsg('Áreas carregadas. Escolha onde aplicar e descreva a alteração.', true);
+          })
+          .withFailureHandler(function (err) {
+            setBusy(false);
+            setMsg(err.message || String(err), false);
+          })
+          .listarAreasCliente(token, email);
+      });
+
+      document.getElementById('btnAddArea').addEventListener('click', function () {
+        var pw = adminSenha();
+        if (!pw) {
+          document.getElementById('adminAreaOut').textContent = 'Informe a senha admin.';
+          return;
+        }
+        var tok = document.getElementById('adminTokenAlvo').value.trim();
+        var nome = document.getElementById('adminNomeArea').value.trim();
+        var cam = document.getElementById('adminCaminhoGit').value.trim();
+        if (!/^\d{6}$/.test(tok)) {
+          document.getElementById('adminAreaOut').textContent = 'Informe o token de 6 dígitos.';
+          return;
+        }
+        setAdminBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setAdminBusy(false);
+            document.getElementById('adminAreaOut').textContent = res.ok ? res.message : res.error;
+            refreshAdminStatus();
+          })
+          .withFailureHandler(function (err) {
+            setAdminBusy(false);
+            document.getElementById('adminAreaOut').textContent = err.message || String(err);
+          })
+          .adminAdicionarArea(pw, tok, nome, cam, document.getElementById('adminPermiteCriarArea').checked);
+      });
+
+      document.getElementById('btnInitEstrutura').addEventListener('click', function () {
+        var pw = adminSenha();
+        if (!pw) {
+          document.getElementById('adminInitOut').textContent = 'Informe a senha admin.';
+          return;
+        }
+        setAdminBusy(true);
+        document.getElementById('adminInitOut').textContent = '';
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setAdminBusy(false);
+            document.getElementById('adminInitOut').textContent = res.ok
+              ? JSON.stringify(res.detalhes || res.message, null, 2)
+              : res.error || 'Erro';
+            refreshAdminStatus();
+          })
+          .withFailureHandler(function (err) {
+            setAdminBusy(false);
+            document.getElementById('adminInitOut').textContent = err.message || String(err);
+          })
+          .adminInicializarEstrutura(pw, {
+            incluirConfig: true,
+            linhaExemplo: document.getElementById('adminLinhaExemplo').checked
+          });
+      });
+
+      document.getElementById('btnAddProjeto').addEventListener('click', function () {
+        var pw = adminSenha();
+        if (!pw) {
+          document.getElementById('adminTokenOut').textContent = 'Informe a senha admin.';
+          return;
+        }
+        var repo = document.getElementById('adminRepo').value.trim();
+        if (!repo) {
+          document.getElementById('adminTokenOut').textContent = 'Informe o repositório.';
+          return;
+        }
+        setAdminBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setAdminBusy(false);
+            document.getElementById('adminTokenOut').textContent = res.ok
+              ? res.message + (res.token ? '\nToken: ' + res.token : '')
+              : res.error || 'Erro';
+            if (res.ok && res.token) {
+              document.getElementById('token').value = res.token;
+            }
+            refreshAdminStatus();
+          })
+          .withFailureHandler(function (err) {
+            setAdminBusy(false);
+            document.getElementById('adminTokenOut').textContent = err.message || String(err);
+          })
+          .adminAdicionarProjeto(
+            pw,
+            repo,
+            document.getElementById('adminEmail').value,
+            document.getElementById('adminIdCliente').value,
+            document.getElementById('adminNotas').value,
+            document.getElementById('adminPermiteScript').checked
+          );
+      });
+
+      document.getElementById('btnSoloToken').addEventListener('click', function () {
+        var pw = adminSenha();
+        if (!pw) {
+          document.getElementById('adminTokenOut').textContent = 'Informe a senha admin.';
+          return;
+        }
+        setAdminBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setAdminBusy(false);
+            if (res && res.ok) {
+              document.getElementById('adminTokenOut').textContent = 'Token gerado: ' + res.token;
+              document.getElementById('token').value = res.token;
+            } else {
+              document.getElementById('adminTokenOut').textContent = (res && res.error) || 'Erro';
+            }
+          })
+          .withFailureHandler(function (err) {
+            setAdminBusy(false);
+            document.getElementById('adminTokenOut').textContent = err.message || String(err);
+          })
+          .adminGerarTokenNovo(pw);
+      });
+
+      document.getElementById('btnInstalarTrig').addEventListener('click', function () {
+        var pw = adminSenha();
+        if (!pw) {
+          document.getElementById('adminTrigOut').textContent = 'Informe a senha admin.';
+          return;
+        }
+        var h = parseInt(document.getElementById('adminHoraUtc').value, 10);
+        setAdminBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setAdminBusy(false);
+            document.getElementById('adminTrigOut').textContent = res.ok ? res.message : res.error;
+            refreshAdminStatus();
+          })
+          .withFailureHandler(function (err) {
+            setAdminBusy(false);
+            document.getElementById('adminTrigOut').textContent = err.message || String(err);
+          })
+          .adminInstalarAutomacaoDiaria(pw, h);
+      });
+
+      document.getElementById('btnRemoverTrig').addEventListener('click', function () {
+        var pw = adminSenha();
+        if (!pw) {
+          document.getElementById('adminTrigOut').textContent = 'Informe a senha admin.';
+          return;
+        }
+        setAdminBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setAdminBusy(false);
+            document.getElementById('adminTrigOut').textContent = res.ok ? res.message : res.error;
+            refreshAdminStatus();
+          })
+          .withFailureHandler(function (err) {
+            setAdminBusy(false);
+            document.getElementById('adminTrigOut').textContent = err.message || String(err);
+          })
+          .adminRemoverAutomacao(pw);
+      });
+
+      document.getElementById('btnAplicar').addEventListener('click', function () {
+        clearMsg();
+        var token = document.getElementById('token').value.trim();
+        var email = document.getElementById('emailCliente').value.trim();
+        var idArea = document.getElementById('selectArea').value;
+        var desc = document.getElementById('desc').value.trim();
+        var criarNovo = document.getElementById('criarNovo').checked;
+        if (!/^\d{6}$/.test(token)) {
+          setMsg('Informe o código de 6 dígitos enviado na compra.', false);
+          return;
+        }
+        if (!email || email.indexOf('@') < 0) {
+          setMsg('Informe o e-mail cadastrado para este projeto.', false);
+          return;
+        }
+        if (!idArea) {
+          setMsg('Carregue suas áreas e selecione onde aplicar a mudança.', false);
+          return;
+        }
+        if (!desc) {
+          setMsg('Descreva o que deseja alterar.', false);
+          return;
+        }
+        setBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setBusy(false);
+            if (res && res.ok) {
+              setMsg(res.mensagem || 'Enviado.', true);
+            } else {
+              setMsg((res && res.error) || 'Falha desconhecida.', false);
+            }
+          })
+          .withFailureHandler(function (err) {
+            setBusy(false);
+            setMsg(err.message || String(err), false);
+          })
+          .aplicarMudancaCompleta(token, email, idArea, desc, criarNovo);
+      });
+
+      document.getElementById('btnReverter').addEventListener('click', function () {
+        clearMsg();
+        var token = document.getElementById('token').value.trim();
+        var email = document.getElementById('emailCliente').value.trim();
+        var idArea = document.getElementById('selectArea').value;
+        if (!/^\d{6}$/.test(token)) {
+          setMsg('Informe o código de 6 dígitos.', false);
+          return;
+        }
+        if (!email || email.indexOf('@') < 0) {
+          setMsg('Informe o e-mail para confirmar o projeto.', false);
+          return;
+        }
+        if (!idArea) {
+          setMsg('Selecione a área em que deseja desfazer a última alteração.', false);
+          return;
+        }
+        setBusy(true);
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setBusy(false);
+            if (res && res.ok) {
+              setMsg(res.mensagem || 'Alteração desfeita.', true);
+            } else {
+              setMsg((res && res.error) || 'Não foi possível desfazer.', false);
+            }
+          })
+          .withFailureHandler(function (err) {
+            setBusy(false);
+            setMsg(err.message || String(err), false);
+          })
+          .fazerRollback(token, email, idArea);
+      });
+    </script>
+  </body>
+</html>

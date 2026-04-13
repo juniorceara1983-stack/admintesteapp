@@ -2,14 +2,16 @@
  * Auto-Evolução — Apps Script (orquestração IA + Sheets + GitHub)
  *
  * Propriedades do script (Projeto > Propriedades):
- *   GITHUB_TOKEN      — Personal Access Token (escopo repo)
- *   IA_PROVIDER       — "openai" | "gemini"
- *   OPENAI_API_KEY    — se IA_PROVIDER=openai
- *   GEMINI_API_KEY    — se IA_PROVIDER=gemini
- *   OPENAI_MODEL      — opcional (default gpt-4o-mini)
- *   GEMINI_MODEL      — opcional (default gemini-1.5-flash)
+ *   GITHUB_TOKEN         — Personal Access Token (escopo repo)
+ *   IA_PROVIDER          — "openai" | "gemini"
+ *   OPENAI_API_KEY       — se IA_PROVIDER=openai
+ *   GEMINI_API_KEY       — se IA_PROVIDER=gemini
+ *   OPENAI_MODEL         — opcional (default gpt-4o-mini)
+ *   GEMINI_MODEL         — opcional (default gemini-1.5-flash)
  *   ADMIN_SECRET         — senha do painel admin (obrigatória para criar/reparar abas e triggers)
  *   MINUTOS_PARA_VALER   — opcional (default 5): texto de espera no painel do cliente após alteração
+ *   MASTER_TOKEN         — token de 6+ dígitos para acesso de teste irrestrito (ex: 999999)
+ *   MASTER_EMAIL         — e-mail associado ao master token (ex: admin@seudominio.com)
  *
  * Planilha: "Controle" (repo por token), "Alvos" (nome amigável → caminho Git oculto do cliente), "Logs", "Config".
  */
@@ -28,6 +30,23 @@ var SCHEMA_CONFIG = ['Chave', 'Valor', 'Atualizado'];
 
 var TRIGGER_FUNC_VERIFICACAO = 'rotinaVerificacaoEstrutura_';
 var TRIGGER_FUNC_ROTINA = 'rotinaAutomacaoDiaria_';
+
+/** Propriedades do script para o modo de teste (Master Token). */
+var MASTER_TOKEN_PROP = 'MASTER_TOKEN';
+var MASTER_EMAIL_PROP = 'MASTER_EMAIL';
+var MAX_DESC_LENGTH = 2000;
+
+/**
+ * Verifica se token+email correspondem às credenciais master configuradas.
+ * As propriedades MASTER_TOKEN e MASTER_EMAIL devem ser definidas pelo admin.
+ */
+function isMaster_(token, email) {
+  var p = PropertiesService.getScriptProperties();
+  var mt = String(p.getProperty(MASTER_TOKEN_PROP) || '').trim();
+  var me = normalizeEmail_(p.getProperty(MASTER_EMAIL_PROP) || '');
+  if (!mt || !me) return false;
+  return String(token || '').trim() === mt && normalizeEmail_(email) === me;
+}
 
 function doGet() {
   return HtmlService.createTemplateFromFile('interface')
@@ -60,6 +79,7 @@ function adminObterEstadoPlanilha() {
       logs: !!l,
       config: !!cfg,
       adminSecretDefinido: !!p.getProperty('ADMIN_SECRET'),
+      masterTokenDefinido: !!(p.getProperty(MASTER_TOKEN_PROP) && p.getProperty(MASTER_EMAIL_PROP)),
       triggersInstalados: listarTriggersAutoEvolucao_().length
     };
   } catch (e) {
@@ -560,6 +580,10 @@ function validarProjetoCliente(codigoProjeto, emailInformado) {
  * @returns {{ ok: boolean, areas?: Array<{id:string,nome:string,podeCriar:boolean}>, minutosPropagacao?: number, error?: string }}
  */
 function listarAreasCliente(token, emailCliente) {
+  // Modo master: acesso irrestrito para testes
+  if (isMaster_(token, emailCliente)) {
+    return { ok: true, masterMode: true, areas: [], minutosPropagacao: getMinutosPropagacao_() };
+  }
   var v = validarProjetoCliente(token, emailCliente);
   if (!v.ok) return v;
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ALVOS);
@@ -976,13 +1000,28 @@ function encontrarUltimoShaAnterior_(token, path) {
   var iFile = headers.indexOf('arquivo');
   var iSha = headers.indexOf('sha_anterior');
   if (iSha < 0) iSha = headers.indexOf('commit_id_anterior');
+  var iStatus = headers.indexOf('status');
   if (iTok < 0 || iFile < 0 || iSha < 0) return null;
+  // Percorre de baixo para cima; usa apenas entradas de pré-alteração para evitar
+  // que rollbacks consecutivos restaurem a mesma versão incorretamente.
   for (var r = data.length - 1; r >= 1; r--) {
     if (String(data[r][iTok] || '').trim() !== token || normalizePath_(data[r][iFile]) !== path) {
       continue;
     }
+    if (iStatus >= 0) {
+      var st = String(data[r][iStatus] || '').trim().toLowerCase();
+      if (st && st !== 'pre_alteracao' && st !== 'pre_criacao') continue;
+    }
     var sha = String(data[r][iSha] || '').trim();
     if (sha) return sha;
+  }
+  // iStatus < 0 means the column doesn't exist (old data); fall back to any SHA found
+  if (iStatus < 0) {
+    for (var r2 = data.length - 1; r2 >= 1; r2--) {
+      if (String(data[r2][iTok] || '').trim() !== token || normalizePath_(data[r2][iFile]) !== path) continue;
+      var sha2 = String(data[r2][iSha] || '').trim();
+      if (sha2) return sha2;
+    }
   }
   return null;
 }
@@ -993,8 +1032,6 @@ function appendLog_(timestamp, token, arquivo, shaAnterior, status, detalhes) {
   if (!sh) {
     criarOuRepararAba_(ss, SHEET_LOGS, SCHEMA_LOGS);
     sh = ss.getSheetByName(SHEET_LOGS);
-  } else {
-    criarOuRepararAba_(ss, SHEET_LOGS, SCHEMA_LOGS);
   }
   sh.appendRow([
     timestamp,
@@ -1013,6 +1050,11 @@ function appendLog_(timestamp, token, arquivo, shaAnterior, status, detalhes) {
 function aplicarMudancaCompleta(token, emailCliente, idLinhaAlvo, descricaoMudanca, criarNovo) {
   var v = validarProjetoCliente(token, emailCliente);
   if (!v.ok) return { ok: false, error: v.error };
+  descricaoMudanca = String(descricaoMudanca || '').trim();
+  if (!descricaoMudanca) return { ok: false, error: 'Descreva a alteração desejada.' };
+  if (descricaoMudanca.length > MAX_DESC_LENGTH) {
+    return { ok: false, error: 'Descrição muito longa. Use até ' + MAX_DESC_LENGTH + ' caracteres.' };
+  }
   var repo = v.row.repositorio;
   var permiteScript = v.row.permiteScript === true;
   var alvo;
@@ -1082,4 +1124,66 @@ function aplicarCriacaoArquivo_(token, repo, path, descricao, permiteScript) {
   githubPutCreateOrUpdate(repo, path, conteudo, 'Cliente: novo conteúdo');
   appendLog_(new Date(), token, path, '', 'criado', '');
   return { ok: true };
+}
+
+/**
+ * Aplica mudança via IA em qualquer repositório/arquivo — exclusivo do modo Master Token.
+ * O repositório e o caminho do arquivo são informados diretamente pelo operador no painel.
+ */
+function aplicarMudancaMestre(token, emailCliente, repositorio, caminhoArquivo, descricaoMudanca) {
+  if (!isMaster_(token, emailCliente)) {
+    return { ok: false, error: 'Acesso negado.' };
+  }
+  repositorio = String(repositorio || '').trim();
+  caminhoArquivo = normalizePath_(caminhoArquivo);
+  descricaoMudanca = String(descricaoMudanca || '').trim();
+  if (!repositorio) return { ok: false, error: 'Informe o repositório (usuario/repo).' };
+  try { parseRepo_(repositorio); } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  if (!caminhoArquivo) return { ok: false, error: 'Informe o caminho do arquivo no repositório.' };
+  if (!descricaoMudanca) return { ok: false, error: 'Descreva a alteração desejada.' };
+  if (descricaoMudanca.length > MAX_DESC_LENGTH) {
+    return { ok: false, error: 'Descrição muito longa. Use até ' + MAX_DESC_LENGTH + ' caracteres.' };
+  }
+  try {
+    var atual = obterConteudoArquivo(repositorio, caminhoArquivo);
+    appendLog_(new Date(), 'MASTER', caminhoArquivo, atual.sha, 'pre_alteracao', repositorio);
+    var novo = gerarMudancaIA(descricaoMudanca, atual.content, caminhoArquivo);
+    githubPutCreateOrUpdate(repositorio, caminhoArquivo, novo, '[Teste] ' + descricaoMudanca.substring(0, 57).replace(/\s+\S*$/, '') + '…');
+    appendLog_(new Date(), 'MASTER', caminhoArquivo, atual.sha, 'aplicado', repositorio);
+    return {
+      ok: true,
+      mensagem: 'Alteração aplicada com sucesso. Aguarde cerca de ' + getMinutosPropagacao_() + ' minuto(s) e atualize o app para ver o resultado.'
+    };
+  } catch (e) {
+    appendLog_(new Date(), 'MASTER', caminhoArquivo, '', 'erro', String(e.message || e));
+    return { ok: false, error: String(e.message || e) };
+  }
+}
+
+/**
+ * Desfaz a última alteração aplicada em modo Master Token para um repositório/arquivo específico.
+ */
+function fazerRollbackMestre(token, emailCliente, repositorio, caminhoArquivo) {
+  if (!isMaster_(token, emailCliente)) {
+    return { ok: false, error: 'Acesso negado.' };
+  }
+  repositorio = String(repositorio || '').trim();
+  caminhoArquivo = normalizePath_(caminhoArquivo);
+  if (!repositorio) return { ok: false, error: 'Informe o repositório.' };
+  if (!caminhoArquivo) return { ok: false, error: 'Informe o caminho do arquivo.' };
+  try {
+    var blobSha = encontrarUltimoShaAnterior_('MASTER', caminhoArquivo);
+    if (!blobSha) {
+      return { ok: false, error: 'Nenhum backup encontrado para este arquivo no modo master.' };
+    }
+    var conteudoAntigo = obterBlobGitHub_(repositorio, blobSha);
+    githubPutCreateOrUpdate(repositorio, caminhoArquivo, conteudoAntigo, 'Rollback: restaurar versão anterior (teste)');
+    appendLog_(new Date(), 'MASTER', caminhoArquivo, blobSha, 'rollback_ok', repositorio);
+    return {
+      ok: true,
+      mensagem: 'Última alteração desfeita com sucesso. Aguarde cerca de ' + getMinutosPropagacao_() + ' minuto(s) e atualize o app.'
+    };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
 }

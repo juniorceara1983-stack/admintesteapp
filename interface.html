@@ -231,6 +231,21 @@
         <p class="hint" id="hintMinutos" style="display: none"></p>
       </div>
 
+      <!-- Campos exclusivos do Modo Master Token -->
+      <div id="wrapMaster" style="display: none">
+        <div style="padding: 0.6rem 0.85rem; border-radius: var(--radius); background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.35); color: #93c5fd; font-size: 0.82rem; margin-bottom: 1rem;">
+          ✓ <strong>Modo Teste Ativo</strong> — Informe o repositório e o arquivo que deseja editar. Nenhum cadastro em planilha é necessário.
+        </div>
+        <div class="field">
+          <label for="masterRepo">Repositório (usuario/repo)</label>
+          <input id="masterRepo" type="text" placeholder="ex: usuario/meu-projeto" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="masterArquivo">Arquivo a editar (caminho no repositório)</label>
+          <input id="masterArquivo" type="text" placeholder="ex: src/index.html" autocomplete="off" />
+        </div>
+      </div>
+
       <div class="actions" style="margin-top: 0">
         <button type="button" class="btn-admin" id="btnCarregarAreas">Carregar minhas áreas</button>
       </div>
@@ -244,7 +259,8 @@
 
       <div class="field">
         <label for="desc">Descreva a alteração</label>
-        <textarea id="desc" placeholder="Ex.: mudar o título para Bem-vindo; adicionar um botão Salvar; trocar a imagem do topo."></textarea>
+        <textarea id="desc" placeholder="Ex.: mudar o título para Bem-vindo; adicionar um botão Salvar; trocar a imagem do topo." maxlength="2000"></textarea>
+        <p class="hint" id="descCount" style="text-align:right" aria-live="polite"></p>
       </div>
 
       <div class="actions">
@@ -351,6 +367,19 @@
             </div>
             <pre class="detalhes" id="adminTrigOut"></pre>
           </div>
+
+          <div class="admin-card">
+            <h2>5. Master Token (modo de teste)</h2>
+            <p class="hint">
+              Configure as propriedades <code>MASTER_TOKEN</code> e <code>MASTER_EMAIL</code> no script.<br/>
+              Com essas credenciais, o painel exibe campos livres de repositório e arquivo — sem precisar cadastrar nada na planilha.<br/>
+              Use para testar alterações em qualquer repositório antes de disponibilizar para clientes.
+            </p>
+            <p class="hint" style="margin-top:0.5rem">
+              Exemplo: <code>MASTER_TOKEN = 999999</code> &nbsp;|&nbsp; <code>MASTER_EMAIL = admin@seudominio.com</code>
+            </p>
+            <p class="hint" id="adminMasterStatus" style="margin-top:0.5rem"></p>
+          </div>
         </div>
       </details>
     </div>
@@ -369,6 +398,7 @@
       }
 
       var AREAS_CACHE = [];
+      var MASTER_MODE = false;
 
       function setBusy(b) {
         document.getElementById('btnAplicar').disabled = b;
@@ -395,9 +425,28 @@
         }
       }
 
+      function setMasterMode(ativo) {
+        MASTER_MODE = ativo;
+        document.getElementById('wrapMaster').style.display = ativo ? 'block' : 'none';
+        document.getElementById('selectArea').style.display = ativo ? 'none' : '';
+        document.getElementById('wrapCriarNovo').style.display = 'none';
+        if (!ativo) {
+          document.getElementById('masterRepo').value = '';
+          document.getElementById('masterArquivo').value = '';
+        }
+      }
+
       function adminSenha() {
         return document.getElementById('adminSenha').value;
       }
+
+      // Contador de caracteres na descrição
+      document.getElementById('desc').addEventListener('input', function () {
+        var len = this.value.length;
+        var el = document.getElementById('descCount');
+        el.textContent = len + ' / 2000';
+        el.style.color = len > 1800 ? 'var(--danger)' : 'var(--muted)';
+      });
 
       function refreshAdminStatus() {
         google.script.run
@@ -414,9 +463,16 @@
               '<span class="status-pill ' + (st.logs ? 'ok' : 'no') + '">Logs</span>',
               '<span class="status-pill ' + (st.config ? 'ok' : 'no') + '">Config</span>',
               '<span class="status-pill ' + (st.adminSecretDefinido ? 'ok' : 'no') + '">ADMIN_SECRET</span>',
+              '<span class="status-pill ' + (st.masterTokenDefinido ? 'ok' : 'no') + '">MASTER_TOKEN</span>',
               '<span class="status-pill">' + (st.triggersInstalados || 0) + ' trigger(s)</span>'
             );
             el.innerHTML = pills.join(' ');
+            var ms = document.getElementById('adminMasterStatus');
+            if (ms) {
+              ms.innerHTML = st.masterTokenDefinido
+                ? '<span style="color:var(--ok)">✓ Master Token configurado nas propriedades do script.</span>'
+                : '<span style="color:var(--danger)">✗ Master Token não configurado. Defina MASTER_TOKEN e MASTER_EMAIL nas propriedades do script.</span>';
+            }
           })
           .withFailureHandler(function () {
             document.getElementById('adminStatus').textContent = 'Abra este app a partir da planilha vinculada ao script.';
@@ -440,8 +496,8 @@
         clearMsg();
         var token = document.getElementById('token').value.trim();
         var email = document.getElementById('emailCliente').value.trim();
-        if (!/^\d{6}$/.test(token)) {
-          setMsg('Informe o código de 6 dígitos.', false);
+        if (!token) {
+          setMsg('Informe o código do projeto.', false);
           return;
         }
         if (!email || email.indexOf('@') < 0) {
@@ -457,11 +513,19 @@
             AREAS_CACHE = [];
             document.getElementById('hintMinutos').style.display = 'none';
             if (!res || !res.ok) {
+              setMasterMode(false);
               setMsg((res && res.error) || 'Não foi possível carregar.', false);
               sel.innerHTML = '<option value="">—</option>';
               sel.disabled = true;
               return;
             }
+            // Modo Master Token
+            if (res.masterMode) {
+              setMasterMode(true);
+              setMsg('Modo teste ativo. Informe o repositório e o arquivo a editar.', true);
+              return;
+            }
+            setMasterMode(false);
             AREAS_CACHE = res.areas || [];
             var m = res.minutosPropagacao != null ? res.minutosPropagacao : 5;
             document.getElementById('hintMinutos').textContent =
@@ -482,6 +546,7 @@
           })
           .withFailureHandler(function (err) {
             setBusy(false);
+            setMasterMode(false);
             setMsg(err.message || String(err), false);
           })
           .listarAreasCliente(token, email);
@@ -646,23 +711,58 @@
         clearMsg();
         var token = document.getElementById('token').value.trim();
         var email = document.getElementById('emailCliente').value.trim();
-        var idArea = document.getElementById('selectArea').value;
         var desc = document.getElementById('desc').value.trim();
-        var criarNovo = document.getElementById('criarNovo').checked;
-        if (!/^\d{6}$/.test(token)) {
-          setMsg('Informe o código de 6 dígitos enviado na compra.', false);
+
+        if (!token) {
+          setMsg('Informe o código do projeto.', false);
           return;
         }
         if (!email || email.indexOf('@') < 0) {
           setMsg('Informe o e-mail cadastrado para este projeto.', false);
           return;
         }
-        if (!idArea) {
-          setMsg('Carregue suas áreas e selecione onde aplicar a mudança.', false);
-          return;
-        }
         if (!desc) {
           setMsg('Descreva o que deseja alterar.', false);
+          return;
+        }
+        if (desc.length > 2000) {
+          setMsg('Descrição muito longa. Use até 2000 caracteres.', false);
+          return;
+        }
+
+        if (MASTER_MODE) {
+          var repo = document.getElementById('masterRepo').value.trim();
+          var arquivo = document.getElementById('masterArquivo').value.trim();
+          if (!repo || repo.indexOf('/') < 0) {
+            setMsg('Informe o repositório no formato usuario/repo.', false);
+            return;
+          }
+          if (!arquivo) {
+            setMsg('Informe o caminho do arquivo a editar.', false);
+            return;
+          }
+          setBusy(true);
+          google.script.run
+            .withSuccessHandler(function (res) {
+              setBusy(false);
+              if (res && res.ok) {
+                setMsg(res.mensagem || 'Enviado.', true);
+              } else {
+                setMsg((res && res.error) || 'Falha desconhecida.', false);
+              }
+            })
+            .withFailureHandler(function (err) {
+              setBusy(false);
+              setMsg(err.message || String(err), false);
+            })
+            .aplicarMudancaMestre(token, email, repo, arquivo, desc);
+          return;
+        }
+
+        var idArea = document.getElementById('selectArea').value;
+        var criarNovo = document.getElementById('criarNovo').checked;
+        if (!idArea) {
+          setMsg('Carregue suas áreas e selecione onde aplicar a mudança.', false);
           return;
         }
         setBusy(true);
@@ -686,15 +786,46 @@
         clearMsg();
         var token = document.getElementById('token').value.trim();
         var email = document.getElementById('emailCliente').value.trim();
-        var idArea = document.getElementById('selectArea').value;
-        if (!/^\d{6}$/.test(token)) {
-          setMsg('Informe o código de 6 dígitos.', false);
+
+        if (!token) {
+          setMsg('Informe o código do projeto.', false);
           return;
         }
         if (!email || email.indexOf('@') < 0) {
           setMsg('Informe o e-mail para confirmar o projeto.', false);
           return;
         }
+
+        if (MASTER_MODE) {
+          var repo = document.getElementById('masterRepo').value.trim();
+          var arquivo = document.getElementById('masterArquivo').value.trim();
+          if (!repo || repo.indexOf('/') < 0) {
+            setMsg('Informe o repositório no formato usuario/repo.', false);
+            return;
+          }
+          if (!arquivo) {
+            setMsg('Informe o caminho do arquivo para desfazer a alteração.', false);
+            return;
+          }
+          setBusy(true);
+          google.script.run
+            .withSuccessHandler(function (res) {
+              setBusy(false);
+              if (res && res.ok) {
+                setMsg(res.mensagem || 'Alteração desfeita.', true);
+              } else {
+                setMsg((res && res.error) || 'Não foi possível desfazer.', false);
+              }
+            })
+            .withFailureHandler(function (err) {
+              setBusy(false);
+              setMsg(err.message || String(err), false);
+            })
+            .fazerRollbackMestre(token, email, repo, arquivo);
+          return;
+        }
+
+        var idArea = document.getElementById('selectArea').value;
         if (!idArea) {
           setMsg('Selecione a área em que deseja desfazer a última alteração.', false);
           return;
